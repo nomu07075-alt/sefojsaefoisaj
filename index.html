@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>근호의 퀴즈타임</title>
+
+<style>
+body {
+  margin:0;
+  height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-family:Arial;
+  background:linear-gradient(135deg,#ff9a9e,#fad0c4);
+}
+
+.container {
+  background:white;
+  padding:40px;
+  border-radius:20px;
+  text-align:center;
+  width:350px;
+}
+
+button {
+  width:100%;
+  margin:10px 0;
+  padding:12px;
+  border-radius:10px;
+  border:none;
+  background:#ff6b81;
+  color:white;
+  cursor:pointer;
+}
+
+input {
+  width:100%;
+  padding:10px;
+  border-radius:10px;
+  border:1px solid #ccc;
+  margin-top:10px;
+  text-align:center;
+}
+
+/* 🎡 룰렛 */
+.roulette-wrapper {
+  position: relative;
+  margin: 20px auto;
+  width: 260px;
+  height: 260px;
+}
+
+.roulette {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 8px solid #ff6b81;
+  transition: transform 3s cubic-bezier(0.33,1,0.68,1);
+}
+
+.pointer {
+  position:absolute;
+  top:-10px;
+  left:50%;
+  transform:translateX(-50%);
+  font-size:30px;
+}
+
+/* 🎟️ 쿠폰 */
+.coupon {
+  border:2px dashed #ff6b81;
+  padding:20px;
+  border-radius:15px;
+}
+
+.modal,.wrong-overlay {
+  display:none;
+  position:fixed;
+  width:100%;
+  height:100%;
+  justify-content:center;
+  align-items:center;
+}
+
+.modal { background:rgba(0,0,0,0.5); }
+.wrong-overlay { background:rgba(0,0,0,0.8); z-index:999; }
+
+.modal-content,.wrong-box {
+  background:white;
+  padding:30px;
+  border-radius:15px;
+}
+
+/* 🌑 화면 어두워지는 효과 */
+.fade-overlay {
+  position:fixed;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  background:black;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity 2s;
+  z-index:2000;
+}
+
+/* 📜 편지 올라가는 애니메이션 */
+.letter-container {
+  position:fixed;
+  bottom:-100%;
+  left:0;
+  width:100%;
+  height:100%;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  color:white;
+  text-align:center;
+  padding:40px;
+  box-sizing:border-box;
+  animation: slideUp 15s linear forwards;
+  z-index:3000;
+}
+
+@keyframes slideUp {
+  from { bottom:-100%; }
+  to { bottom:100%; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="fade-overlay" id="fade"></div>
+
+<div class="container" id="main">
+  <h1>💖 우리의 퀴즈 💖</h1>
+  <button onclick="openModal()">퀴즈 시작</button>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h2>다 맞추면 뽀뽀 많이 못맞추면 다시해야댐 화이팅!</h2>
+    <button onclick="startQuiz()">시작</button>
+    <button onclick="closeModal()">닫기</button>
+  </div>
+</div>
+
+<div class="container" id="quiz" style="display:none;"></div>
+
+<div class="wrong-overlay" id="wrongOverlay">
+  <div class="wrong-box">😢 실망이야...</div>
+</div>
+
+<script>
+const passScore = 4;
+
+const coupons = [
+  "뽀뽀",
+  "안아주기",
+  "웃겨주기",
+  "사랑해 말해주기",
+  "져주기",
+  "소원 하나 들어주기"
+];
+
+let selectedCoupon="";
+
+const questions = [
+  { question:"우리의 1일은?",choices:["12/11","12/16","12/21"],answer:0 },
+  { question:"내 생일?",choices:["1월","5월","12월"],answer:1 },
+  { question:"더 좋아하는 건?",choices:["너","게임","잠"],answer:0 },
+  { question:"첫 만남?",choices:["학교","학원","온라인"],answer:0 },
+  { question:"좋아하는 색?",choices:["핑크","검정","파랑"],answer:1 },
+  { question:"수정이에게 하고싶은 말",choices:["사랑해","배고파","졸려"],answer:0 },
+  { question:"내가 선호하는 데이트?",choices:["영화","산책","카페"],answer:2 }
+];
+
+let current=0;
+let score=0;
+
+const modal=document.getElementById("modal");
+const main=document.getElementById("main");
+const quiz=document.getElementById("quiz");
+const wrongOverlay=document.getElementById("wrongOverlay");
+
+function openModal(){ modal.style.display="flex"; }
+function closeModal(){ modal.style.display="none"; }
+
+function startQuiz(){
+  closeModal();
+  main.style.display="none";
+  quiz.style.display="block";
+  current=0; score=0;
+  showQuestion();
+}
+
+function showQuestion(){
+  const q=questions[current];
+  quiz.innerHTML=`<h2>${q.question}</h2><div id="choices"></div><p id="result"></p>`;
+  const choicesDiv=document.getElementById("choices");
+  const resultEl=document.getElementById("result");
+
+  q.choices.forEach((c,i)=>{
+    const btn=document.createElement("button");
+    btn.innerText=c;
+    btn.onclick=()=>checkAnswer(i,resultEl);
+    choicesDiv.appendChild(btn);
+  });
+}
+
+function checkAnswer(i,resultEl){
+  const q=questions[current];
+
+  if(i===q.answer){
+    score++;
+    resultEl.innerText="정답 ❤️";
+    next();
+  }else{
+    wrongOverlay.style.display="flex";
+    setTimeout(()=>{
+      wrongOverlay.style.display="none";
+      resultEl.innerText="틀림 😢";
+      next();
+    },1500);
+  }
+}
+
+function next(){
+  current++;
+  setTimeout(()=>{
+    if(current<questions.length){
+      showQuestion();
+    }else{
+      showResult();
+    }
+  },500);
+}
+
+function showResult(){
+  const pass=score>=passScore;
+
+  if(pass){
+    quiz.innerHTML=`<h2>🎉 통과 🎉</h2><button onclick="goNext()">다음 단계 👉</button>`;
+  }else{
+    quiz.innerHTML=`<h2>💔 실패</h2><button onclick="restart()">다시 하기</button>`;
+  }
+}
+
+function restart(){
+  quiz.style.display="none";
+  main.style.display="block";
+}
+
+function goNext(){
+  quiz.innerHTML=`
+    <h2>💬 지금 나에게 가장 하고싶은 말은?</h2>
+    <input id="answerInput" placeholder="입력..." />
+    <button onclick="checkLove()">확인</button>
+    <p id="msg"></p>
+  `;
+}
+
+function checkLove(){
+  const input=document.getElementById("answerInput").value.trim();
+  const msg=document.getElementById("msg");
+
+  if(input==="사랑해"){
+    msg.innerText="💖 통과... 나도 사랑해 💖";
+    setTimeout(showRoulette, 1000);
+  }else{
+    msg.innerText="😏 다시 생각해봐";
+  }
+}
+
+function showRoulette(){
+  quiz.innerHTML=`
+    <h2>🎡 룰렛 돌리기</h2>
+    <div class="roulette-wrapper">
+      <div class="pointer">🔻</div>
+      <img id="wheel" class="roulette" src="https://i.imgur.com/2xi62gx.png">
+    </div>
+    <button onclick="spin()">돌리기 🎡</button>
+    <p id="rouletteResult"></p>
+  `;
+}
+
+function spin(){
+  const wheel=document.getElementById("wheel");
+  const resultEl=document.getElementById("rouletteResult");
+
+  const index=Math.floor(Math.random()*coupons.length);
+  selectedCoupon=coupons[index];
+
+  const deg=360*5 + (index*(360/coupons.length));
+  wheel.style.transform=`rotate(${deg}deg)`;
+
+  resultEl.innerText="돌리는 중... 🎡";
+
+  setTimeout(()=>{
+    resultEl.innerHTML=`
+      🎉 짜잔! ${selectedCoupon}가 나왔습니다! 🎉<br>
+      <button onclick="showCoupon()">받으러 가기 👉</button>
+    `;
+  },3000);
+}
+
+function showCoupon(){
+  quiz.innerHTML=`
+    <h2>🎟️ 쿠폰</h2>
+    <div class="coupon">
+      <h3>${selectedCoupon} 쿠폰</h3>
+      <p>사용기간: 2026.12.31까지</p>
+    </div>
+    <p>📸 캡처해서 보여줘!</p>
+    <button onclick="nextStage()">다음으로 👉</button>
+  `;
+}
+
+function nextStage(){
+  quiz.innerHTML=`<h2>📩 편지 도착</h2><button onclick="openLetter()">열기</button>`;
+}
+
+function openLetter(){
+  quiz.innerHTML=`<h2>🚨 암호 있음</h2><button onclick="startPuzzle()">풀러가기</button>`;
+}
+
+function startPuzzle(){
+  quiz.innerHTML=`
+    <h2>🔐 암호</h2>
+    <p>(?)학 (?)수기 (?)장 (?)데뷰 (?)질녘</p>
+    <input id="codeInput">
+    <button onclick="checkCode()">확인</button>
+    <p id="codeMsg"></p>
+  `;
+}
+
+function checkCode(){
+  const input=document.getElementById("codeInput").value.trim();
+  const msg=document.getElementById("codeMsg");
+
+  if(input==="수정사랑해"){
+    msg.innerText="💖 해독 성공!";
+    setTimeout(startLetterEffect,1000);
+  }else{
+    msg.innerText="❌ 틀림";
+  }
+}
+
+function startLetterEffect(){
+  const fade=document.getElementById("fade");
+
+  fade.style.opacity="1"; // 화면 완전 검정
+
+  quiz.innerHTML="";
+
+  setTimeout(()=>{ // 👈 2.5초 뒤에 편지 등장
+
+    const letter=document.createElement("div");
+    letter.className="letter-container";
+
+    letter.innerHTML = `
+    <div>
+    우리 지금까지 지나온 시간들을 생각해보면<br>
+    정말 여러 가지 일들이 있었던 것 같아<br><br>
+
+    좋았던 순간도 있었고<br>
+    힘들었던 순간도 있었고<br>
+    서로 이해 못 해서 답답했던 날도 있었고<br><br>
+
+    그때는 많이 힘들었는데<br>
+    지금 돌아보니까<br><br>
+
+    그 시간들도<br>
+    필요없지 않은 시간들은 아니였던거 같아<br>
+    그 시간들이 있어서 우리가 있는거 같이 느껴져ㅎㅎ<br><br>
+
+    그리고 나는<br>
+    그 모든 시간들이<br>
+    너와 함께여서 좋았던거 같고 너라서 버텼던거 같아<br><br>
+
+    같이 웃고<br>
+    같이 장난치고<br>
+    별거 아닌 걸로도 즐거워했던 순간들이<br><br>
+
+    나한테는<br>
+    진짜 소중한 기억으로 남아있는 것 같아<br><br>
+
+    그래서 나는 앞으로도<br>
+    그런 시간들을 너와 계속 쌓아가고 싶어<br><br>
+
+    물론 앞으로도<br>
+    힘든 순간이 아예 없을 수는 없겠지만<br><br>
+
+    그때마다 지금처럼 <br>
+    서로 조금씩 이해해주고<br>
+    조금씩 맞춰가면서<br>
+    더 단단한 사이가 되고 싶어<br><br>
+
+    나는 너랑 있는 지금이 좋고<br>
+    앞으로도 계속 너랑 있고 싶어<br><br>
+
+    지금보다 더 잘할게<br>
+    우리 앞으로 더 예쁘게 만나자<br><br>
+
+    수정 사랑해<br><br>
+
+    THE END
+    </div>
+    `;
+
+    document.body.appendChild(letter);
+
+  }, 2500); // 👈 여기 숫자 늘리면 더 오래 검정 유지됨
+}
+</script>
+
+</body>
+</html>
